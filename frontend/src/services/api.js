@@ -39,6 +39,8 @@ export const api = {
     request("/engine/generate", { method: "POST", body: JSON.stringify(payload) }),
   closing: (payload) =>
     request("/engine/closing", { method: "POST", body: JSON.stringify(payload) }),
+  simulateSyndicate: (payload) =>
+    request("/engine/syndicate/simulate", { method: "POST", body: JSON.stringify(payload) }),
   backtest: (modality, numbers) =>
     request("/engine/backtest", { method: "POST", body: JSON.stringify({ modality, numbers }) }),
   upgradePlan: (user_email, plan_tier) =>
@@ -47,3 +49,4 @@ export const api = {
       body: JSON.stringify({ event: "PAYMENT_CONFIRMED", user_email, plan_tier }),
     }),
 };
+

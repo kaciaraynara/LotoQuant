@@ -25,7 +25,7 @@ class CaixaSyncService:
             ctx = ssl.create_default_context()
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
-            with httpx.Client(verify=ctx, timeout=10.0, headers=self.headers, follow_redirects=True) as client:
+            with httpx.Client(verify=ctx, timeout=15.0, headers=self.headers, follow_redirects=True) as client:
                 r = client.get(url)
                 if r.status_code == 200:
                     data = r.json()

@@ -13,6 +13,10 @@ from app.models.user import User, DailyPick, PlanTier, PLAN_LIMITS
 from app.api.deps import get_current_user, check_generation_quota
 from app.engine.vectorized_gen import VectorizedGenerator
 from app.engine.covering_matrices import CoveringMatrixEngine
+from app.engine.wheeling_service import WheelingEngine
+from app.engine.syndicate_calculator import SyndicateCalculator
+from pydantic import BaseModel, Field
+from typing import List, Optional
 from app.engine.syndicate_math import SyndicateMathEngine
 from app.services.daily_pipeline import DailyPipelineService
 
@@ -484,3 +488,54 @@ def backtest_game(
         raise HTTPException(status_code=404, detail="Modalidade inválida.")
     pipeline = DailyPipelineService(db)
     return pipeline.backtest_game(body.modality, body.numbers)
+
+
+class SyndicateSimulateRequest(BaseModel):
+    modality: str
+    selected_numbers: List[int]
+    guarantee_hits: int
+    condition_hits: Optional[int] = None
+    max_tickets: int = Field(default=30, ge=1, le=200)
+    quotas: int = Field(default=10, ge=1, le=500)
+    admin_fee_pct: float = Field(default=0.0, ge=0.0, le=35.0)
+    include_mirror: bool = True
+    selected_trevos: Optional[List[int]] = None
+
+
+@router.post("/syndicate/simulate")
+def simulate_syndicate_pool(
+    body: SyndicateSimulateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if body.modality not in MODALITIES:
+        raise HTTPException(status_code=404, detail="Modalidade inválida.")
+
+    cal = db.execute(select(DailyCalibration).where(DailyCalibration.modality == body.modality)).scalar_one_or_none()
+    weights = cal.number_weights if cal else {}
+
+    spec = MODALITIES[body.modality]
+    wheel_engine = WheelingEngine(spec, weights)
+    try:
+        wheel_result = wheel_engine.build_wheel(
+            selected_numbers=body.selected_numbers,
+            guarantee_hits=body.guarantee_hits,
+            condition_hits=body.condition_hits,
+            max_tickets=body.max_tickets,
+            include_mirror=body.include_mirror,
+            selected_trevos=body.selected_trevos,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    calc = SyndicateCalculator(spec)
+    economics = calc.calculate_pool_economics(
+        tickets=wheel_result["tickets"],
+        quotas=body.quotas,
+        admin_fee_pct=body.admin_fee_pct,
+    )
+
+    return {
+        **wheel_result,
+        "economics": economics,
+    }

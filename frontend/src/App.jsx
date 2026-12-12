@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { api } from "./services/api";
 import LandingPage from "./components/LandingPage";
+import SyndicateSimulator from "./components/SyndicateSimulator";
 
 const DRAW_WEEKDAYS = {
   lotofacil: [1, 2, 3, 4, 5, 6],
@@ -53,7 +54,8 @@ function computeNextDrawSchedule(slug, lastDrawDateStr = null) {
   const allowed = DRAW_WEEKDAYS[slug] || [1, 2, 3, 4, 5, 6];
   const isDaily = allowed.length >= 6;
   const now = new Date();
-  let base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOffset = now.getHours() >= 20 ? 1 : 0;
+  let base = new Date(now.getFullYear(), now.getMonth(), now.getDate() + startOffset);
 
   if (lastDrawDateStr && /^\d{4}-\d{2}-\d{2}$/.test(lastDrawDateStr)) {
     const [y, m, d] = lastDrawDateStr.split("-").map(Number);
@@ -250,7 +252,7 @@ export default function App() {
       await runAutoCheckAll(savedBets);
       setStatusAlert({
         type: "success",
-        text: `Tudo em dia! Último sorteio oficial: Concurso #\${syncRes.reference_contest}.`,
+        text: `Tudo em dia! Último sorteio oficial: Concurso #${syncRes.reference_contest}.`,
       });
     } catch (err) {
       setStatusAlert({ type: "error", text: `Não foi possível atualizar agora: ${err.message}` }); } finally { setSyncing(false); } }  function toggleNumberFilter(num) { if (fixedNums.includes(num)) { setFixedNums(fixedNums.filter((n) => n !== num)); setExcludedNums([...excludedNums, num]); } else if (excludedNums.includes(num)) { setExcludedNums(excludedNums.filter((n) => n !== num)); } else { setFixedNums([...fixedNums, num]); } }  function copyNumbers(numbers, tag) { const text = numbers.map((n) => String(n).padStart(2, "0")).join(" - "); navigator.clipboard.writeText(text); setCopiedKey(tag); setTimeout(() => setCopiedKey(""), 2200); }  async function handleGenerate(autoSmart = false) { setLoadingGen(true); setStatusAlert(null); try { let fixed = fixedNums; let excluded = excludedNums;  if (autoSmart && calibration?.number_weights) { const ranked = Object.entries(calibration.number_weights) .filter(([k]) => !k.startsWith("sec_") && !k.includes("_")) .sort((a, b) => b[1] - a[1]) .map(([k]) => Number(k)); const fixCount = currentSpec?.drawn_count >= 15 ? 4 : 2; fixed = ranked.slice(0, fixCount); excluded = ranked.slice(-5); setFixedNums(fixed); setExcludedNums(excluded); }  const res = await api.generate({ modality: selectedMod, quantity: Number(quantity), fixed_numbers: fixed, excluded_numbers: excluded, });  const gamesList = Array.isArray(res?.games) ? res.games : []; setGeneratedGames(gamesList); if (gamesList.length > 0 && gamesList[0].antipopularity_pct) { setEvForm((prev) => ({ ...prev, antipopularity_pct: gamesList[0].antipopularity_pct })); } setStatusAlert({ type: "success", text: `Pronto! ${gamesList.length} jogos preparados para o Concurso #${res.reference_contest} (${currentSchedule.scheduleText}).`,
@@ -1350,5 +1352,6 @@ export default function App() {
     </div>
   );
 }
+
 
 
