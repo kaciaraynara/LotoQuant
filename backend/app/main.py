@@ -63,7 +63,7 @@ def cron_sync_all(modality: str | None = None, backfill: int = 5, backfill_older
                 return {"status": "error", "detail": f"Modalidade '{modality}' inválida."}
             sync_svc = CaixaSyncService(db)
             if backfill_older:
-                from sqlalchemy import func
+                from sqlalchemy import func, select
                 from app.models.lottery import DrawResult
                 spec = MODALITIES[modality]
                 min_local = db.execute(
