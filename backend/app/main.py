@@ -1,4 +1,4 @@
-﻿import os
+import os
 import asyncio
 import logging
 import importlib
@@ -48,30 +48,38 @@ def health_check():
     return {"status": "ok", "env": "vercel" if os.getenv("VERCEL") else "local"}
 
 @app.get("/api/v1/cron/sync")
-async def cron_sync_all():
-    """Endpoint chamado automaticamente pelo Vercel Cron para atualizar resultados e calibrar."""
+def cron_sync_all(modality: str | None = None, backfill: int = 5):
+    """Atualiza resultados da Caixa, calibra os motores e gera palpites do dia."""
+    from datetime import date
     from app.core.modalities import MODALITIES
+    from app.services.caixa_sync import CaixaSyncService
     from app.engine.calibrator import DynamicCalibrator
-    try:
-        from app.services.caixa_sync import sync_modality_draws
-    except Exception:
-        sync_modality_draws = None
+    from app.services.daily_pipeline import DailyPipelineService
 
     db = SessionLocal()
-    updated = []
     try:
-        calibrator = DynamicCalibrator(db)
-        for slug in MODALITIES.keys():
-            try:
-                if sync_modality_draws:
-                    await sync_modality_draws(db, slug)
-                calibrator.calibrate_modality(slug)
-                updated.append(slug)
-            except Exception as err:
-                _logger.warning(f"Cron sync {slug}: {err}")
+        if modality:
+            if modality not in MODALITIES:
+                return {"status": "error", "detail": f"Modalidade '{modality}' inválida."}
+            sync_svc = CaixaSyncService(db)
+            inserted = sync_svc.sync_modality(modality, max_backfill=backfill)
+            calibrator = DynamicCalibrator(db)
+            cal_ok = calibrator.calibrate_modality(modality)
+            pipeline = DailyPipelineService(db)
+            pick = pipeline.generate_daily_pick_for_modality(modality, date.today())
+            return {
+                "status": "synced",
+                "modality": modality,
+                "inserted": inserted,
+                "calibrated": bool(cal_ok),
+                "daily_pick_ready": bool(pick),
+            }
+
+        pipeline = DailyPipelineService(db)
+        result = pipeline.run_full_daily_cycle(backfill=backfill)
+        return {"status": "synced", **result}
     finally:
         db.close()
-    return {"status": "synced", "modalities": updated}
 
 async def _safe_background_sync():
     await asyncio.sleep(5)
