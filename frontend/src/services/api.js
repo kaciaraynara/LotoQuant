@@ -1,4 +1,4 @@
-﻿const API_BASE = "http://127.0.0.1:8000/api/v1";
+const API_BASE = import.meta.env.VITE_API_URL || "https://loto-quant-a2s8.vercel.app/api/v1";
 
 function getHeaders() {
   const token = localStorage.getItem("lotoquant_token");
