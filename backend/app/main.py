@@ -48,7 +48,7 @@ def health_check():
     return {"status": "ok", "env": "vercel" if os.getenv("VERCEL") else "local"}
 
 @app.get("/api/v1/cron/sync")
-def cron_sync_all(modality: str | None = None, backfill: int = 5):
+def cron_sync_all(modality: str | None = None, backfill: int = 5, backfill_older: bool = False):
     """Atualiza resultados da Caixa, calibra os motores e gera palpites do dia."""
     from datetime import date
     from app.core.modalities import MODALITIES
@@ -62,7 +62,30 @@ def cron_sync_all(modality: str | None = None, backfill: int = 5):
             if modality not in MODALITIES:
                 return {"status": "error", "detail": f"Modalidade '{modality}' inválida."}
             sync_svc = CaixaSyncService(db)
-            inserted = sync_svc.sync_modality(modality, max_backfill=backfill)
+            if backfill_older:
+                from sqlalchemy import func
+                from app.models.lottery import DrawResult
+                spec = MODALITIES[modality]
+                min_local = db.execute(
+                    select(func.min(DrawResult.contest_number)).where(DrawResult.modality == modality)
+                ).scalar_one_or_none()
+                if not min_local:
+                    inserted = sync_svc.sync_modality(modality, max_backfill=backfill)
+                else:
+                    end_c = min_local - 1
+                    start_c = max(1, end_c - backfill + 1)
+                    inserted = 0
+                    for c in range(end_c, start_c - 1, -1):
+                        raw = sync_svc.fetch_contest(spec.api_slug, c)
+                        if not raw:
+                            continue
+                        rec = sync_svc._parse(modality, raw)
+                        if rec:
+                            db.add(rec)
+                            inserted += 1
+                    db.commit()
+            else:
+                inserted = sync_svc.sync_modality(modality, max_backfill=backfill)
             calibrator = DynamicCalibrator(db)
             cal_ok = calibrator.calibrate_modality(modality)
             pipeline = DailyPipelineService(db)
