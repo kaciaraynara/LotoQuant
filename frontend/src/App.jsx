@@ -77,7 +77,7 @@ function computeNextDrawSchedule(slug, lastDrawDateStr = null) {
         isDaily,
         nextDate: dateFormatted,
         weekdayName,
-        scheduleText: `${weekdayName},${dateFormatted} às 20h`,
+        scheduleText: `${weekdayName}, ${dateFormatted} às 20h`,
       };
     }
   }
