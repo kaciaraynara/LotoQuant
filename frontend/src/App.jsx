@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Sparkles,
   RefreshCw,
@@ -417,14 +417,13 @@ export default function App() {
   }
   if (!user) {
     return (
-      <LandingPage
-        authMode={authMode}
+      <LandingPage authMode={authMode}
         setAuthMode={setAuthMode}
         authForm={authForm}
         setAuthForm={setAuthForm}
         authError={authError}
         handleAuth={handleAuth}
-      />
+       onAuthSuccess={async () => { const u = await api.me(); setUser(u); }} />
     );
   }
 
