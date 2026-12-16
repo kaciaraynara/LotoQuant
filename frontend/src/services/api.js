@@ -26,13 +26,12 @@ export const api = {
   login: (email, password) =>
     request("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   me: () => request("/auth/me"),
-  syncModality: (modality, backfill = 50) =>
-    request(`/admin/sync/${modality}?backfill=${backfill}`, { method: "POST" }),
+  syncModality: (modality, backfill = 10) => request(`/cron/sync?modality=${modality}&backfill=${backfill}`),
   getModalities: () => request("/engine/modalities"),
   getCalibration: (modality) => request(`/engine/calibration/${modality}`),
   getDailyPicks: () => request("/engine/daily-picks"),
-  postDrawAudit: (payload) =>
-    request("/engine/post-draw-audit", { method: "POST", body: JSON.stringify(payload) }),
+  postDrawAudit: (payload) => request("/engine/post-draw-audit", { method: "POST", body: JSON.stringify(payload) }),
+  autoCheckBatch: (bets) => request("/engine/post-draw-audit", { method: "POST", body: JSON.stringify({ bets }) }),
   evaluateEv: (payload) =>
     request("/engine/syndicate-ev", { method: "POST", body: JSON.stringify(payload) }),
   generate: (payload) =>
