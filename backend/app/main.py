@@ -17,7 +17,7 @@ except Exception as db_init_err:
     _logger.warning(f"Aviso ao inicializar tabelas: {db_init_err}")
 
 app = FastAPI(
-    title=getattr(settings, "APP_NAME", "LotoQuant API"),
+    title=getattr(settings, "APP_NAME", "LotoPrime API"),
     version="1.0.0",
 )
 

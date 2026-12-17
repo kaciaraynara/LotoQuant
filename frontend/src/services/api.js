@@ -15,7 +15,7 @@ async function request(path, options = {}) {
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data.detail || "Erro ao comunicar com o motor LotoQuant.");
+    throw new Error(data.detail || "Erro ao comunicar com o motor LotoPrime.");
   }
   return data;
 }

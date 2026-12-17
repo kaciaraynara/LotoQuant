@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import {
   Eye,
   EyeOff,
@@ -29,7 +29,7 @@ export default function LandingPage({ onAuthSuccess }) {
     try {
       const cleanEmail = email.trim().toLowerCase();
       if (authMode === "register") {
-        await api.register(fullName.trim() || "Apostador LotoQuant", cleanEmail, password);
+        await api.register(fullName.trim() || "Apostador LotoPrime", cleanEmail, password);
       }
       const loginRes = await api.login(cleanEmail, password);
       if (loginRes?.access_token) {
@@ -51,12 +51,10 @@ export default function LandingPage({ onAuthSuccess }) {
       <header className="bg-white border-b border-slate-200/80 sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-extrabold text-sm flex items-center justify-center shadow-xs">
-              LQ
-            </div>
+            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-extrabold text-sm flex items-center justify-center shadow-xs">LP</div>
             <div>
               <span className="font-extrabold text-lg tracking-tight text-slate-900">
-                LotoQuant
+                LotoPrime
               </span>
               <span className="hidden sm:inline-block ml-2 text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700">
                 Inteligência Combinatória

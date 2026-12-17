@@ -442,9 +442,7 @@ export default function App() {
       <header className="border-b border-slate-200 bg-white/95 backdrop-blur-md sticky top-0 z-20 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-black text-sm">
-              LQ
-            </div>
+            <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-black text-sm">LP</div>
             <span className="text-xl font-extrabold tracking-tight text-slate-900">
               Loto<span className="text-indigo-600">Quant</span>
             </span>
@@ -1346,7 +1344,7 @@ export default function App() {
       )}
 
       <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500 px-4">
-        LotoQuant — Jogos inteligentes, fechamentos e conferência automática.
+        LotoPrime — Jogos inteligentes, fechamentos e conferência automática.
       </footer>
     </div>
   );
