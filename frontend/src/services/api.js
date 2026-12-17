@@ -31,7 +31,27 @@ export const api = {
   getCalibration: (modality) => request(`/engine/calibration/${modality}`),
   getDailyPicks: () => request("/engine/daily-picks"),
   postDrawAudit: (payload) => request("/engine/post-draw-audit", { method: "POST", body: JSON.stringify(payload) }),
-  autoCheckBatch: (bets) => request("/engine/post-draw-audit", { method: "POST", body: JSON.stringify({ bets }) }),
+    autoCheckBatch: async (bets) => {
+    const entries = await Promise.all(
+      (bets || []).map(async (b) => {
+        try {
+          const rep = await request("/engine/post-draw-audit", {
+            method: "POST",
+            body: JSON.stringify({
+              modality: b.modality,
+              bet_numbers: b.numbers,
+              target_contest: b.target_contest || null,
+              apply_learning: false,
+            }),
+          });
+          return [String(b.id), rep];
+        } catch {
+          return [String(b.id), null];
+        }
+      })
+    );
+    return { results: Object.fromEntries(entries.filter(([, v]) => v !== null)) };
+  },
   evaluateEv: (payload) =>
     request("/engine/syndicate-ev", { method: "POST", body: JSON.stringify(payload) }),
   generate: (payload) =>
