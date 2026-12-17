@@ -1,4 +1,4 @@
-﻿from collections import Counter
+from collections import Counter
 from itertools import combinations
 from typing import Dict, List, Optional, Set, Tuple
 import numpy as np
@@ -67,7 +67,7 @@ class VectorizedGenerator:
     def _valid_grid_and_sequences(self, candidates: np.ndarray) -> np.ndarray:
         mask = np.ones(len(candidates), dtype=bool)
         diffs = np.diff(candidates, axis=1) == 1
-        max_consec = 4 if self.spec.default_bet_size >= 15 else 2
+        max_consec = 5 if self.spec.default_bet_size >= 15 else 3
         if self.spec.slug == "lotomania":
             max_consec = 5
         if diffs.shape[1] >= max_consec:
@@ -127,7 +127,7 @@ class VectorizedGenerator:
             candidates = np.array([fixed_clean], dtype=np.int32)
         else:
             raw_w = np.array([max(0.05, float(self.weights.get(str(int(n)), 0.5))) for n in universe], dtype=np.float64)
-            sharpened = np.power(raw_w, 1.75)
+            sharpened = np.power(raw_w, 1.08)
             probs = sharpened / sharpened.sum()
             gumbel_noise = -np.log(-np.log(rng.uniform(1e-9, 1.0, size=(pool_size, len(universe)))))
             scores_matrix = np.log(probs) + gumbel_noise
@@ -142,7 +142,7 @@ class VectorizedGenerator:
         if "sum" in self.thresholds:
             s_low, s_high = self.thresholds["sum"]
             if self.spec.slug == "lotofacil" and bet_size == 15:
-                s_low, s_high = max(s_low, 185), min(s_high, 215)
+                s_low, s_high = max(s_low, 175), min(s_high, 220)
             sums = candidates.sum(axis=1)
             mask_elite &= (sums >= int(s_low * scale)) & (sums <= int(s_high * scale))
 
@@ -161,7 +161,7 @@ class VectorizedGenerator:
         if last_draw and "repeat" in self.thresholds:
             r_low, r_high = self.thresholds["repeat"]
             if self.spec.slug == "lotofacil" and bet_size == 15:
-                r_low, r_high = 9, 10
+                r_low, r_high = max(r_low, 8), min(r_high, 10)
             repeats = np.isin(candidates, last_draw).sum(axis=1)
             mask_elite &= (repeats >= int(r_low * scale)) & (repeats <= int(r_high * scale))
 
@@ -188,10 +188,10 @@ class VectorizedGenerator:
             entropy_idx = self._shannon_entropy_and_dispersion(bet)
             cooc_idx = self._cooccurrence_bonus(bet)
             combined = round(
-                (0.45 * eval_res["adherence_score"])
-                + (0.25 * cooc_idx)
-                + (0.15 * antipop["score"])
-                + (0.15 * entropy_idx),
+                (0.40 * eval_res["adherence_score"])
+                + (0.15 * cooc_idx)
+                + (0.25 * antipop["score"])
+                + (0.20 * entropy_idx),
                 2,
             )
 
@@ -227,7 +227,7 @@ class VectorizedGenerator:
         candidates = np.zeros((pool_size, cols), dtype=np.int32)
         for c in range(cols):
             w = np.array([max(0.05, float(self.weights.get(f"{c}_{d}", 0.5))) for d in range(10)], dtype=np.float64)
-            w = np.power(w, 1.6)
+            w = np.power(w, 1.05)
             w /= w.sum()
             candidates[:, c] = rng.choice(10, size=pool_size, p=w)
 
