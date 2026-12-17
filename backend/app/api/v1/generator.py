@@ -1,4 +1,4 @@
-﻿from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import List, Optional
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException
@@ -539,3 +539,63 @@ def simulate_syndicate_pool(
         **wheel_result,
         "economics": economics,
     }
+
+
+REAL_ODDS_PRIMARY = {
+    "lotofacil": ("1 em 3.268.760", 0.00003059),
+    "diadesorte": ("1 em 2.629.575", 0.00003803),
+    "supersete": ("1 em 10.000.000", 0.00001000),
+    "lotomania": ("1 em 11.372.635", 0.00000879),
+    "duplasena": ("1 em 15.890.700", 0.00000629),
+    "quina": ("1 em 24.040.016", 0.00000416),
+    "timemania": ("1 em 26.472.637", 0.00000378),
+    "megasena": ("1 em 50.063.860", 0.00000200),
+    "maismilionaria": ("1 em 238.360.500", 0.00000042),
+}
+
+CAIXA_URLS = {
+    "lotofacil": "lotofacil",
+    "megasena": "megasena",
+    "quina": "quina",
+    "lotomania": "lotomania",
+    "duplasena": "duplasena",
+    "timemania": "timemania",
+    "diadesorte": "diadesorte",
+    "maismilionaria": "maismilionaria",
+    "supersete": "supersete",
+}
+
+@router.get("/jackpots")
+def get_jackpots_overview():
+    """Retorna premio estimado, status acumulado e probabilidade real de cada modalidade."""
+    import urllib.request
+    import json
+
+    items = []
+    for slug, path in CAIXA_URLS.items():
+        odds_label, odds_pct = REAL_ODDS_PRIMARY.get(slug, ("N/D", 0.0))
+        entry = {
+            "slug": slug,
+            "name": MODALITIES[slug].name if slug in MODALITIES else slug,
+            "odds_label": odds_label,
+            "odds_pct": odds_pct,
+            "contest": None,
+            "draw_date": None,
+            "next_draw_date": None,
+            "estimated_prize": None,
+            "accumulated": False,
+        }
+        try:
+            url = f"https://servicebus2.caixa.gov.br/portaldeloterias/api/{path}"
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                entry["contest"] = data.get("numero")
+                entry["draw_date"] = data.get("dataApuracao")
+                entry["next_draw_date"] = data.get("dataProximoConcurso")
+                entry["estimated_prize"] = data.get("valorEstimadoProximoConcurso")
+                entry["accumulated"] = bool(data.get("acumulado"))
+        except Exception:
+            pass
+        items.append(entry)
+    return items
