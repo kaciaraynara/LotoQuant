@@ -97,6 +97,7 @@ export default function App() {
   const [authError, setAuthError] = useState("");
 
   const [modalities, setModalities] = useState([]);
+  const [jackpots, setJackpots] = useState([]);
   const [selectedMod, setSelectedMod] = useState("lotofacil");
   const [calibration, setCalibration] = useState(null);
   const [idealDailyGame, setIdealDailyGame] = useState(null);
@@ -155,6 +156,7 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     api.getModalities().then(setModalities).catch(() => {});
+    api.getJackpots().then(setJackpots).catch(() => {});
     if (savedBets.length > 0) {
       runAutoCheckAll(savedBets);
     }
@@ -181,6 +183,7 @@ export default function App() {
   }, [user, selectedMod]);
 
   const currentSpec = modalities.find((m) => m.slug === selectedMod);
+  const currentJackpot = jackpots.find((j) => j.slug === selectedMod);
   const currentSchedule = computeNextDrawSchedule(selectedMod, calibration?.reference_date);
 
   async function runAutoCheckAll(currentList) {
@@ -536,6 +539,47 @@ export default function App() {
             );
           })}
         </div>
+        {currentJackpot && (
+          <div className="mt-3 rounded-2xl border border-indigo-100 bg-white px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex flex-col">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Próximo Sorteio {currentJackpot.contest ? `(#${currentJackpot.contest + 1})` : ""}
+                </span>
+                <span className="text-lg font-extrabold text-slate-900">
+                  {currentJackpot.estimated_prize
+                    ? currentJackpot.estimated_prize.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+                    : "Aguardando valor oficial"}
+                </span>
+              </div>
+              {currentJackpot.accumulated && (
+                <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-amber-800 border border-amber-200">
+                  Acumulada
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-4 text-right">
+              <div className="flex flex-col">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Probabilidade Real (1 jogo)
+                </span>
+                <span className="text-sm font-bold text-indigo-700">
+                  {currentJackpot.odds_label} ({Number(currentJackpot.odds_pct || 0).toFixed(6)}%)
+                </span>
+              </div>
+              {currentJackpot.next_draw_date && (
+                <div className="hidden sm:flex flex-col">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Data Prevista
+                  </span>
+                  <span className="text-sm font-semibold text-slate-700">
+                    {currentJackpot.next_draw_date}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Painel do Último Resultado Oficial + Data do Próximo Sorteio Sempre Visível */}
         {calibration && (

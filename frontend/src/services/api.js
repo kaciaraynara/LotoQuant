@@ -28,6 +28,7 @@ export const api = {
   me: () => request("/auth/me"),
   syncModality: (modality, backfill = 10) => request(`/cron/sync?modality=${modality}&backfill=${backfill}`),
   getModalities: () => request("/engine/modalities"),
+  getJackpots: () => request("/engine/jackpots"),
   getCalibration: (modality) => request(`/engine/calibration/${modality}`),
   getDailyPicks: () => request("/engine/daily-picks"),
   postDrawAudit: (payload) => request("/engine/post-draw-audit", { method: "POST", body: JSON.stringify(payload) }),
