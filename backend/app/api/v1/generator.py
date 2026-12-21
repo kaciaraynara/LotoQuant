@@ -570,9 +570,15 @@ def get_jackpots_overview():
     """Retorna premio estimado, status acumulado e probabilidade real de cada modalidade."""
     import urllib.request
     import json
+    import ssl
+    from concurrent.futures import ThreadPoolExecutor
 
-    items = []
-    for slug, path in CAIXA_URLS.items():
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+
+    def fetch_one(item):
+        slug, path = item
         odds_label, odds_pct = REAL_ODDS_PRIMARY.get(slug, ("N/D", 0.0))
         entry = {
             "slug": slug,
@@ -587,15 +593,24 @@ def get_jackpots_overview():
         }
         try:
             url = f"https://servicebus2.caixa.gov.br/portaldeloterias/api/{path}"
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=4) as resp:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                    "Accept": "application/json",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=8, context=ctx) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 entry["contest"] = data.get("numero")
                 entry["draw_date"] = data.get("dataApuracao")
                 entry["next_draw_date"] = data.get("dataProximoConcurso")
                 entry["estimated_prize"] = data.get("valorEstimadoProximoConcurso")
                 entry["accumulated"] = bool(data.get("acumulado"))
-        except Exception:
-            pass
-        items.append(entry)
+        except Exception as e:
+            entry["error"] = str(e)
+        return entry
+
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        items = list(ex.map(fetch_one, CAIXA_URLS.items()))
     return items
