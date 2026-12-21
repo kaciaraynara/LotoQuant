@@ -184,6 +184,14 @@ export default function App() {
 
   const currentSpec = modalities.find((m) => m.slug === selectedMod);
   const currentJackpot = jackpots.find((j) => j.slug === selectedMod);
+  const bestDailyTarget =
+    [...jackpots]
+      .filter((j) => Number(j.estimated_prize) > 0 && Number(j.odds_pct) > 0)
+      .map((j) => ({
+        ...j,
+        evScore: Number(j.estimated_prize) * (Number(j.odds_pct) / 100),
+      }))
+      .sort((a, b) => b.evScore - a.evScore)[0] || null;
   const currentSchedule = computeNextDrawSchedule(selectedMod, calibration?.reference_date);
 
   async function runAutoCheckAll(currentList) {
@@ -539,6 +547,42 @@ export default function App() {
             );
           })}
         </div>
+                {bestDailyTarget && (
+          <div className="mt-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                  Alvo Principal do Dia
+                </span>
+                {bestDailyTarget.accumulated && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+                    Acumulada
+                  </span>
+                )}
+              </div>
+              <span className="text-sm font-bold text-slate-900 mt-0.5">
+                {bestDailyTarget.name} com prêmio estimado de{" "}
+                {Number(bestDailyTarget.estimated_prize).toLocaleString("pt-BR", {
+                  style: "currency",
+                  currency: "BRL",
+                })}
+              </span>
+              <span className="text-xs text-slate-500">
+                Melhor relação entre prêmio e probabilidade hoje: {bestDailyTarget.odds_label}
+              </span>
+            </div>
+            {selectedMod !== bestDailyTarget.slug && (
+              <button
+                type="button"
+                onClick={() => setSelectedMod(bestDailyTarget.slug)}
+                className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition cursor-pointer"
+              >
+                Mirar nesta modalidade
+              </button>
+            )}
+          </div>
+        )}
+
         {currentJackpot && (
           <div className="mt-3 rounded-2xl border border-indigo-100 bg-white px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
