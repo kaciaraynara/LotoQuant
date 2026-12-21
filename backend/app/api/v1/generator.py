@@ -577,6 +577,11 @@ def get_jackpots_overview():
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
 
+    def fetch_json(url, headers):
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=8, context=ctx) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
     def fetch_one(item):
         slug, path = item
         odds_label, odds_pct = REAL_ODDS_PRIMARY.get(slug, ("N/D", 0.0))
@@ -591,24 +596,27 @@ def get_jackpots_overview():
             "estimated_prize": None,
             "accumulated": False,
         }
-        try:
-            url = f"https://servicebus2.caixa.gov.br/portaldeloterias/api/{path}"
-            req = urllib.request.Request(
-                url,
-                headers={
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-                    "Accept": "application/json",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=8, context=ctx) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                entry["contest"] = data.get("numero")
-                entry["draw_date"] = data.get("dataApuracao")
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "pt-BR,pt;q=0.9",
+        }
+        sources = [
+            f"https://loteriascaixa-api.herokuapp.com/api/{path}/latest",
+            f"https://servicebus2.caixa.gov.br/portaldeloterias/api/{path}",
+        ]
+        for url in sources:
+            try:
+                data = fetch_json(url, headers)
+                entry["contest"] = data.get("concurso") or data.get("numero")
+                entry["draw_date"] = data.get("data") or data.get("dataApuracao")
                 entry["next_draw_date"] = data.get("dataProximoConcurso")
                 entry["estimated_prize"] = data.get("valorEstimadoProximoConcurso")
-                entry["accumulated"] = bool(data.get("acumulado"))
-        except Exception as e:
-            entry["error"] = str(e)
+                entry["accumulated"] = bool(data.get("acumulou") or data.get("acumulado"))
+                entry["source"] = "mirror" if "herokuapp" in url else "caixa"
+                return entry
+            except Exception as e:
+                entry["error"] = str(e)
         return entry
 
     with ThreadPoolExecutor(max_workers=5) as ex:
