@@ -1093,24 +1093,76 @@ export default function App() {
               </div>
             </div>
 
-            {closingResult && (
-              <div className="pt-4 border-t border-slate-200 space-y-3">
-                <div className="flex flex-wrap gap-4 text-sm">
-                  <span className="text-indigo-700 font-extrabold">Proteção do Grupo: {closingResult.mathematical_coverage_pct}%</span>
-                  <span className="font-bold">Total de Cartões: {closingResult.total_tickets}</span>
-                </div>
-                <div className="grid md:grid-cols-2 gap-3">
-                  {closingResult.tickets.map((t, i) => (
-                    <div key={i} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center gap-2">
-                      <span className="text-sm font-mono font-bold">{t.numbers.map((n) => String(n).padStart(2, "0")).join(" ")}</span>
-                      <button onClick={() => saveGameToNotebook(t)} className="text-xs px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">
-                        + Salvar
-                      </button>
+            {closingResult && (() => {
+              const closingCost = closingResult.total_cost ?? (closingResult.total_tickets * (TICKET_PRICES[selectedMod] || 3.0));
+              const overClosingBudget = dailyBudget > 0 && closingCost > dailyBudget;
+              return (
+                <div className="pt-4 border-t border-slate-200 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                    <div className="flex flex-wrap gap-4">
+                      <span className="text-indigo-700 font-extrabold">Proteção do Grupo: {closingResult.mathematical_coverage_pct}%</span>
+                      <span className="font-bold text-slate-800">Total de Cartões: {closingResult.total_tickets}</span>
+                      <span className={`font-extrabold ${overClosingBudget ? "text-red-700" : "text-emerald-700"}`}>
+                        Custo Total: {Number(closingCost).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                      </span>
                     </div>
-                  ))}
+                    {closingResult.estimated_cascade_return > 0 && (
+                      <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 border border-emerald-200 text-emerald-800">
+                        Retorno médio estimado em cascata: {Number(closingResult.estimated_cascade_return).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                      </span>
+                    )}
+                  </div>
+
+                  {overClosingBudget && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                      Atenção: este fechamento custa {Number(closingCost).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} e ultrapassa seu limite diário de {Number(dailyBudget).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.
+                    </div>
+                  )}
+
+                  {Array.isArray(closingResult.cascade_summary) && closingResult.cascade_summary.length > 0 && (
+                    <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 space-y-2">
+                      <div className="text-xs font-bold text-slate-800">
+                        Simulação de prêmios em cascata (caso {conditionHits} dezenas sorteadas caiam no seu grupo):
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {closingResult.cascade_summary.map((tier) => (
+                          <div key={tier.hits} className="px-3 py-1.5 rounded-lg bg-white border border-indigo-100 text-xs">
+                            <span className="font-extrabold text-indigo-700">{tier.label}:</span>{" "}
+                            <span className="font-semibold text-slate-700">média de {tier.avg_tickets} cartões</span>
+                            {tier.max_tickets > 0 && (
+                              <span className="text-slate-500"> (até {tier.max_tickets})</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid md:grid-cols-2 gap-3">
+                    {closingResult.tickets.map((t, i) => (
+                      <div key={i} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-2">
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="text-xs font-bold text-slate-500">Cartão #{i + 1}</span>
+                          <div className="flex items-center gap-2">
+                            {t.quality_score && (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                                Nota {t.quality_score}/100
+                              </span>
+                            )}
+                            <button onClick={() => saveGameToNotebook(t)} className="text-xs px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">
+                              + Salvar
+                            </button>
+                          </div>
+                        </div>
+                        <span className="text-sm font-mono font-bold text-slate-900">
+                          {t.numbers.map((n) => String(n).padStart(2, "0")).join(" ")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
 
