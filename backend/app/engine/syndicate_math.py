@@ -1,4 +1,4 @@
-﻿from typing import Dict, List, Optional
+from typing import Dict, List
 import numpy as np
 from scipy.stats import chisquare
 from app.core.modalities import ModalitySpec, EngineType
@@ -6,9 +6,9 @@ from app.core.modalities import ModalitySpec, EngineType
 
 class SyndicateMathEngine:
     """
-    Motor de Engenharia de Sindicato:
-    - Teste de Qui-Quadrado (Chi2) para auditoria de entropia/viés mecânico
-    - Índice de Antipopularidade (evita rateio humano: datas 1-31, múltiplos de 5, simetrias)
+    Motor de Engenharia Combinatória e Valor Esperado:
+    - Teste de Qui-Quadrado (Chi2) para auditoria de entropia
+    - Índice de Antipopularidade (anti-rateio: datas 1-31, múltiplos de 5, sequências, linhas/colunas)
     - Cálculo de Valor Esperado (EV) e Critério de Kelly Fracionado
     """
 
@@ -38,7 +38,6 @@ class SyndicateMathEngine:
         expected = np.full(universe_size, total_balls / universe_size)
         stat, p_val = chisquare(counts, f_exp=expected)
 
-        # Desvio padrão binomial teórico: sqrt(N * p * (1 - p))
         p_ball = self.spec.drawn_count / universe_size
         std_dev = np.sqrt(len(self.draws) * p_ball * (1.0 - p_ball))
 
@@ -65,8 +64,8 @@ class SyndicateMathEngine:
     def antipopularity_score(self, numbers: List[int]) -> Dict:
         """
         Mede o quanto uma combinação foge dos padrões humanos mais apostados
-        (datas de aniversário 01-31, múltiplos de 5, sequências aritméticas e bordas).
-        Quanto maior o score (0-100%), menor a chance de dividir o prêmio.
+        (datas 01-31, múltiplos de 5, sequências longas, linhas/colunas inteiras e repetições óbvias).
+        Quanto maior o score (0-100), menor a chance de dividir o prêmio.
         """
         if not numbers:
             return {"score": 50.0, "crowd_risk": "MÉDIO", "notes": []}
@@ -75,13 +74,42 @@ class SyndicateMathEngine:
         penalties = 0.0
         notes = []
 
+        # Regra própria para Super Sete (colunas independentes de 0 a 9)
+        if self.spec.engine_type == EngineType.COLUMN_POSITIONAL:
+            max_same = max(numbers.count(d) for d in set(numbers))
+            if max_same >= 4:
+                penalties += 22.0
+                notes.append("Muitas colunas repetindo o mesmo dígito")
+
+            asc_run = 1
+            desc_run = 1
+            max_seq = 1
+            for i in range(1, k):
+                if numbers[i] == numbers[i - 1] + 1:
+                    asc_run += 1
+                    desc_run = 1
+                elif numbers[i] == numbers[i - 1] - 1:
+                    desc_run += 1
+                    asc_run = 1
+                else:
+                    asc_run = 1
+                    desc_run = 1
+                max_seq = max(max_seq, asc_run, desc_run)
+            if max_seq >= 4:
+                penalties += 20.0
+                notes.append("Sequência óbvia entre colunas")
+
+            score = round(max(15.0, min(99.0, 95.0 - penalties)), 1)
+            risk = "BAIXO (Ideal)" if score >= 80 else ("MÉDIO" if score >= 60 else "ALTO (Risco de Rateio)")
+            return {"score": score, "crowd_risk": risk, "notes": notes}
+
         # 1. Concentração em datas de aniversário (01 a 31)
         if self.spec.max_number > 31:
             birthday_ratio = sum(1 for n in numbers if n <= 31) / k
             expected_ratio = 31.0 / self.spec.max_number
             if birthday_ratio > expected_ratio + 0.15:
-                penalties += (birthday_ratio - expected_ratio) * 45.0
-                notes.append("Excesso de dezenas de calendário (01-31)")
+                penalties += (birthday_ratio - expected_ratio) * 48.0
+                notes.append("Excesso de dezenas de datas (01-31)")
 
         # 2. Múltiplos de 5 (muito marcados visualmente no volante)
         mult5_ratio = sum(1 for n in numbers if n % 5 == 0) / k
@@ -89,7 +117,7 @@ class SyndicateMathEngine:
             penalties += (mult5_ratio - 0.20) * 40.0
             notes.append("Alta concentração em múltiplos de 5")
 
-        # 3. Sequências consecutivas longas (ex: 01-02-03-04)
+        # 3. Sequências consecutivas longas
         sorted_n = sorted(numbers)
         max_run = 1
         cur_run = 1
@@ -99,16 +127,39 @@ class SyndicateMathEngine:
                 max_run = max(max_run, cur_run)
             else:
                 cur_run = 1
-        if max_run >= 4 and self.spec.drawn_count < 15:
+
+        seq_limit = 6 if self.spec.drawn_count >= 15 else 4
+        if max_run >= seq_limit:
             penalties += 18.0
-            notes.append(f"Sequência visual óbvia ({max_run} seguidas)")
+            notes.append(f"Sequência longa no volante ({max_run} seguidas)")
 
         # 4. Terminações repetidas (ex: 07, 17, 27, 37)
         endings = [n % 10 for n in numbers]
         max_same_ending = max(endings.count(d) for d in set(endings))
         if max_same_ending >= 4 and self.spec.drawn_count < 15:
             penalties += 15.0
-            notes.append("Muitas dezenas com mesmo dígito final")
+            notes.append("Muitas dezenas com o mesmo dígito final")
+
+        # 5. Padrões geométricos (linhas ou colunas cheias no volante)
+        cols = getattr(self.spec, "cols", None) or (5 if self.spec.slug == "lotofacil" else 10)
+        if cols > 1:
+            row_counts: Dict[int, int] = {}
+            col_counts: Dict[int, int] = {}
+            for n in numbers:
+                offset = n - self.spec.min_number
+                r = offset // cols
+                c = offset % cols
+                row_counts[r] = row_counts.get(r, 0) + 1
+                col_counts[c] = col_counts.get(c, 0) + 1
+
+            if self.spec.slug == "lotofacil":
+                if max(row_counts.values(), default=0) >= 5 or max(col_counts.values(), default=0) >= 5:
+                    penalties += 16.0
+                    notes.append("Linha ou coluna inteira marcada no volante")
+            elif self.spec.drawn_count < 15:
+                if max(row_counts.values(), default=0) >= 4 or max(col_counts.values(), default=0) >= 4:
+                    penalties += 16.0
+                    notes.append("Concentração geométrica na mesma linha ou coluna")
 
         score = round(max(15.0, min(99.5, 96.0 - penalties)), 1)
         risk = "BAIXO (Ideal)" if score >= 80 else ("MÉDIO" if score >= 60 else "ALTO (Risco de Rateio)")
@@ -126,7 +177,6 @@ class SyndicateMathEngine:
         Calcula o Valor Esperado (EV) considerando o prêmio acumulado e o fator de rateio,
         além da fração recomendada pelo Critério de Kelly Fracionado (1/4 Kelly).
         """
-        # Probabilidades inversas aproximadas do prêmio principal (1 em N)
         odds_map = {
             "lotofacil": 3_268_760,
             "megasena": 50_063_860,
@@ -138,7 +188,6 @@ class SyndicateMathEngine:
             "maismilionaria": 238_360_500,
             "supersete": 10_000_000,
         }
-        # Retorno médio esperado das faixas secundárias como fração do custo do bilhete
         secondary_return_ratio = {
             "lotofacil": 0.34,
             "lotomania": 0.28,
@@ -154,7 +203,6 @@ class SyndicateMathEngine:
         inv_odds = odds_map.get(self.spec.slug, 10_000_000)
         p_jackpot = 1.0 / inv_odds
 
-        # Quanto maior a antipopularidade, menor a divisão esperada do pote principal
         expected_winners = max(1.0, (100.0 - antipopularity_pct) / 18.0)
         effective_jackpot = estimated_jackpot / expected_winners
 
@@ -162,13 +210,11 @@ class SyndicateMathEngine:
         total_ev_per_ticket = (p_jackpot * effective_jackpot) + sec_ev - ticket_cost
         ev_ratio = total_ev_per_ticket / max(ticket_cost, 0.01)
 
-        # Critério de Kelly fracionado (0.25x) com teto de segurança de 5% da banca por concurso
         if total_ev_per_ticket > 0:
             raw_kelly = total_ev_per_ticket / max(effective_jackpot, 1.0)
             recommended_fraction = min(0.05, max(0.002, raw_kelly * 0.25))
             signal = "EV+ (ATAQUE RECOMENDADO)"
         else:
-            # Em concursos regulares (EV negativo), recomenda apenas exposição mínima recreativa/estudo
             recommended_fraction = 0.005
             signal = "EV- (AGUARDAR ACUMULADO)"
 

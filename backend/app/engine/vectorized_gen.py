@@ -10,11 +10,10 @@ from app.engine.syndicate_math import SyndicateMathEngine
 
 class VectorizedGenerator:
     """
-    Motor de Alta Precisão para 1º e 2º Prêmios:
-    1. Matriz de Co-ocorrência (Pares e Trincas que saem juntos nos últimos 30 concursos)
-    2. Rotação de Ciclo e Deslocamento de Vizinhas (+-1)
-    3. Corredor de 1% (Soma proporcional, Pares, Moldura, Primos, Fibonacci, Repetidas)
-    4. Dispersão Espacial e Entropia de Shannon (quebra padrões humanos)
+    Motor Combinatório do LotoPrime:
+    1. Equilíbrio estatístico dentro das zonas históricas (P15-P85)
+    2. Proteção anti-rateio contra padrões humanos (datas, múltiplos de 5, geometrias)
+    3. Dispersão espacial e nota de qualidade (0 a 100) com justificativa clara
     """
 
     def __init__(
@@ -34,7 +33,6 @@ class VectorizedGenerator:
         self.pair_affinity = self._build_pair_affinity()
 
     def _build_pair_affinity(self) -> Counter:
-        """Mapeia os pares de dezenas com maior força de saída conjunta nos últimos 30 concursos."""
         counts = Counter()
         if self.spec.engine_type == EngineType.COLUMN_POSITIONAL or not self.draws:
             return counts
@@ -44,13 +42,11 @@ class VectorizedGenerator:
         return counts
 
     def _cooccurrence_bonus(self, bet: List[int]) -> float:
-        """Mede o quanto os números do volante costumam sair juntos nos sorteios reais."""
         if not self.pair_affinity or len(bet) < 2:
             return 80.0
         pairs = list(combinations(sorted(bet), 2))
         total_hits = sum(self.pair_affinity.get(p, 0) for p in pairs)
         avg_per_pair = total_hits / max(len(pairs), 1)
-        # Normaliza para escala 65..99
         return round(float(np.clip(65.0 + (avg_per_pair * 14.0), 65.0, 99.0)), 2)
 
     def _shannon_entropy_and_dispersion(self, bet: List[int]) -> float:
@@ -63,6 +59,29 @@ class VectorizedGenerator:
         max_ent = np.log2(len(gaps))
         norm_ent = (entropy / max(max_ent, 1e-6)) * 100.0
         return round(float(np.clip(norm_ent, 60.0, 99.0)), 1)
+
+    def _build_approval_reason(self, bet: List[int], metrics: Dict[str, int], antipop: Dict) -> str:
+        notes = antipop.get("notes") or []
+        if self.spec.engine_type == EngineType.COLUMN_POSITIONAL:
+            if not notes:
+                return "Colunas bem distribuídas, sem sequências óbvias e com baixo risco de divisão de prêmio."
+            return f"Jogo aprovado com ressalva: {notes[0].lower()}."
+
+        even = metrics.get("even", 0)
+        odd = metrics.get("odd", 0)
+        parts = [f"Equilíbrio de {even} pares e {odd} ímpares"]
+
+        if self.spec.max_number > 31 and not any("datas" in n.lower() for n in notes):
+            parts.append("foge de padrões de datas (01-31)")
+        elif self.spec.slug == "lotofacil":
+            parts.append(f"moldura equilibrada ({metrics.get('frame', 0)} dezenas)")
+
+        if antipop.get("score", 0) >= 80:
+            parts.append("protege contra divisão de prêmio")
+        elif notes:
+            parts.append(f"atenção: {notes[0].lower()}")
+
+        return ", ".join(parts) + "."
 
     def _valid_grid_and_sequences(self, candidates: np.ndarray) -> np.ndarray:
         mask = np.ones(len(candidates), dtype=bool)
@@ -187,6 +206,8 @@ class VectorizedGenerator:
             antipop = self.syndicate.antipopularity_score(bet)
             entropy_idx = self._shannon_entropy_and_dispersion(bet)
             cooc_idx = self._cooccurrence_bonus(bet)
+            metrics = self._summarize_metrics(bet)
+
             combined = round(
                 (0.40 * eval_res["adherence_score"])
                 + (0.15 * cooc_idx)
@@ -194,11 +215,18 @@ class VectorizedGenerator:
                 + (0.20 * entropy_idx),
                 2,
             )
+            quality_score = round(
+                float(np.clip((0.40 * eval_res["adherence_score"]) + (0.40 * antipop["score"]) + (0.20 * entropy_idx), 0.0, 100.0)),
+                1,
+            )
 
             results.append({
                 "numbers": bet,
                 "secondary_numbers": sec,
                 "adherence_score": combined,
+                "quality_score": quality_score,
+                "approval_reason": self._build_approval_reason(bet, metrics, antipop),
+                "antipop_notes": antipop.get("notes", []),
                 "antipopularity_pct": antipop["score"],
                 "entropy_pct": entropy_idx,
                 "cooccurrence_pct": cooc_idx,
@@ -206,11 +234,14 @@ class VectorizedGenerator:
                 "prize_chance_pct": eval_res["prize_chance_pct"],
                 "efficiency_multiplier": eval_res["efficiency_multiplier"],
                 "prize_breakdown": eval_res["prize_breakdown"],
-                "metrics": self._summarize_metrics(bet),
+                "metrics": metrics,
             })
 
-        results.sort(key=lambda x: (x["adherence_score"], x["cooccurrence_pct"]), reverse=True)
-        return results[:quantity]
+        # Prioriza combinações limpas (baixo risco de rateio) quando houver quantidade suficiente
+        clean_results = [r for r in results if r["antipopularity_pct"] >= 75.0]
+        pool_final = clean_results if len(clean_results) >= quantity else results
+        pool_final.sort(key=lambda x: (x["quality_score"], x["antipopularity_pct"]), reverse=True)
+        return pool_final[:quantity]
 
     def _pick_trevos(self) -> List[int]:
         rng = np.random.default_rng()
@@ -240,24 +271,36 @@ class VectorizedGenerator:
             seen.add(tup)
             bet = list(tup)
             eval_res = self.scorer.evaluate_bet(bet)
+            antipop = self.syndicate.antipopularity_score(bet)
+            metrics = {"sum": sum(bet), "even": sum(1 for n in bet if n % 2 == 0), "odd": sum(1 for n in bet if n % 2 != 0)}
+            quality_score = round(
+                float(np.clip((0.50 * eval_res["adherence_score"]) + (0.50 * antipop["score"]), 0.0, 100.0)),
+                1,
+            )
+
             results.append({
                 "numbers": bet,
                 "secondary_numbers": None,
                 "adherence_score": eval_res["adherence_score"],
-                "antipopularity_pct": 89.0,
+                "quality_score": quality_score,
+                "approval_reason": self._build_approval_reason(bet, metrics, antipop),
+                "antipop_notes": antipop.get("notes", []),
+                "antipopularity_pct": antipop["score"],
                 "entropy_pct": 91.0,
                 "cooccurrence_pct": 88.0,
-                "crowd_risk": "BAIXO (Ideal)",
+                "crowd_risk": antipop["crowd_risk"],
                 "prize_chance_pct": eval_res["prize_chance_pct"],
                 "efficiency_multiplier": eval_res["efficiency_multiplier"],
                 "prize_breakdown": eval_res["prize_breakdown"],
-                "metrics": {"sum": sum(bet), "even": sum(1 for n in bet if n % 2 == 0)},
+                "metrics": metrics,
             })
-            if len(results) >= quantity * 10:
+            if len(results) >= quantity * 15:
                 break
 
-        results.sort(key=lambda x: x["adherence_score"], reverse=True)
-        return results[:quantity]
+        clean_results = [r for r in results if r["antipopularity_pct"] >= 75.0]
+        pool_final = clean_results if len(clean_results) >= quantity else results
+        pool_final.sort(key=lambda x: (x["quality_score"], x["antipopularity_pct"]), reverse=True)
+        return pool_final[:quantity]
 
     def _summarize_metrics(self, bet: List[int]) -> Dict[str, int]:
         num_set = set(bet)
