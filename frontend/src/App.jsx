@@ -104,6 +104,21 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("generator");
 
   const [quantity, setQuantity] = useState(4);
+  const [dailyBudget, setDailyBudget] = useState(() => {
+    const saved = localStorage.getItem("lotoprime_daily_budget");
+    return saved ? Number(saved) : 30;
+  });
+  const TICKET_PRICES = {
+    lotofacil: 3.0,
+    megasena: 5.0,
+    quina: 2.5,
+    lotomania: 3.0,
+    duplasena: 2.5,
+    timemania: 3.5,
+    diadesorte: 2.5,
+    maismilionaria: 6.0,
+    supersete: 2.5,
+  };
   const [fixedNums, setFixedNums] = useState([]);
   const [excludedNums, setExcludedNums] = useState([]);
   const [generatedGames, setGeneratedGames] = useState([]);
@@ -832,6 +847,84 @@ export default function App() {
                     {loadingGen ? "Montando..." : "Gerar Meus Jogos"}
                   </button>
                 </div>
+
+                {(() => {
+                  const unitPrice = TICKET_PRICES[selectedMod] || 3.0;
+                  const batchCost = unitPrice * Number(quantity || 0);
+                  const overBudget = dailyBudget > 0 && batchCost > dailyBudget;
+                  return (
+                    <div className={`rounded-xl border p-3 text-xs ${overBudget ? "border-red-200 bg-red-50" : "border-slate-200 bg-slate-50"}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <label className="font-bold text-slate-700">Limite Diário (R$):</label>
+                          <input
+                            type="number"
+                            min="5"
+                            step="5"
+                            value={dailyBudget}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setDailyBudget(val);
+                              localStorage.setItem("lotoprime_daily_budget", String(val));
+                            }}
+                            className="w-20 px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-900 font-bold"
+                          />
+                        </div>
+                        <div className="font-bold text-slate-700">
+                          Custo deste lote:{" "}
+                          <span className={overBudget ? "text-red-700" : "text-emerald-700"}>
+                            {batchCost.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                          </span>
+                        </div>
+                      </div>
+                      {overBudget && (
+                        <p className="mt-2 font-semibold text-red-700">
+                          Atenção: o custo dos {quantity} jogos ultrapassa seu limite diário de{" "}
+                          {Number(dailyBudget).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}. Reduza a quantidade ou ajuste sua banca.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {(() => {
+                  const unitPrice = TICKET_PRICES[selectedMod] || 3.0;
+                  const batchCost = unitPrice * Number(quantity || 0);
+                  const overBudget = dailyBudget > 0 && batchCost > dailyBudget;
+                  return (
+                    <div className={`rounded-xl border p-3 text-xs ${overBudget ? "border-red-200 bg-red-50" : "border-slate-200 bg-slate-50"}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <label className="font-bold text-slate-700">Limite Diário (R$):</label>
+                          <input
+                            type="number"
+                            min="5"
+                            step="5"
+                            value={dailyBudget}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setDailyBudget(val);
+                              localStorage.setItem("lotoprime_daily_budget", String(val));
+                            }}
+                            className="w-20 px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-900 font-bold"
+                          />
+                        </div>
+                        <div className="font-bold text-slate-700">
+                          Custo deste lote:{" "}
+                          <span className={overBudget ? "text-red-700" : "text-emerald-700"}>
+                            {batchCost.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                          </span>
+                        </div>
+                      </div>
+                      {overBudget && (
+                        <p className="mt-2 font-semibold text-red-700">
+                          Atenção: o custo dos {quantity} jogos ultrapassa seu limite diário de{" "}
+                          {Number(dailyBudget).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}. Reduza a quantidade ou ajuste sua banca.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <button
                   onClick={() => handleGenerate(true)}
