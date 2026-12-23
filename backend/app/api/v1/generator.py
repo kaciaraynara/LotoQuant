@@ -116,6 +116,9 @@ class AutoBatchCheckRequest(BaseModel):
 
 
 def _recalibrate_modality_weights(db: Session, modality: str) -> bool:
+    from datetime import datetime
+    from app.core.modalities import EngineType, get_frame_numbers
+
     if modality not in MODALITIES:
         return False
     spec = MODALITIES[modality]
@@ -124,7 +127,7 @@ def _recalibrate_modality_weights(db: Session, modality: str) -> bool:
         select(DrawResult.numbers)
         .where(DrawResult.modality == modality)
         .order_by(DrawResult.contest_number.desc())
-        .limit(25)
+        .limit(100)
     ).scalars().all()
 
     if not cal or len(recent_rows) < 5:
@@ -132,47 +135,46 @@ def _recalibrate_modality_weights(db: Session, modality: str) -> bool:
 
     recent_draws = list(reversed(recent_rows))
     weights = dict(cal.number_weights or {})
-    universe = range(spec.min_number, spec.max_number + 1)
-    last_3 = set(n for d in recent_draws[-3:] for n in d)
-    last_draw = set(recent_draws[-1])
-
-    for n in universe:
-        freq_25 = sum(1 for d in recent_draws if n in d) / len(recent_draws)
-        streak = 0
-        for d in reversed(recent_draws):
-            if n in d:
-                streak += 1
-            else:
-                break
-        delay = 0
-        for d in reversed(recent_draws):
-            if n not in d:
-                delay += 1
-            else:
-                break
-
-        neighbor_boost = 0.08 if ((n - 1 in last_draw) or (n + 1 in last_draw)) and (n not in last_draw) else 0.0
-        score = (0.45 * freq_25) + (0.30 * min(delay / 5.0, 1.0)) + (0.17 if n in last_3 else 0.0) + neighbor_boost
-        if streak >= 4:
-            score *= 0.70
-        weights[str(n)] = round(float(np.clip(score, 0.15, 0.96)), 4)
-
-    sums = [sum(d) for d in recent_draws[-15:]]
-    evens = [sum(1 for x in d if x % 2 == 0) for d in recent_draws[-15:]]
-    repeats = [len(set(recent_draws[i]) & set(recent_draws[i - 1])) for i in range(1, len(recent_draws))]
-
     new_thresh = dict(cal.thresholds or {})
-    new_thresh["sum"] = [int(np.percentile(sums, 20)), int(np.percentile(sums, 80))]
-    new_thresh["even"] = [int(np.percentile(evens, 20)), int(np.percentile(evens, 80))]
-    if repeats:
-        new_thresh["repeat"] = [int(np.percentile(repeats, 20)), int(np.percentile(repeats, 80))]
-    new_thresh["last_draw"] = recent_draws[-1]
 
+    if spec.engine_type == EngineType.COLUMN_POSITIONAL:
+        for col in range(spec.cols):
+            col_vals = [d[col] for d in recent_draws if len(d) > col]
+            if not col_vals:
+                continue
+            for digit in range(10):
+                freq = col_vals.count(digit) / len(col_vals)
+                # Regulariza suavemente em torno de 0.50 sem superajustar ruido
+                score = 0.50 + ((freq - 0.10) * 0.60)
+                weights[f"{col}_{digit}"] = round(float(np.clip(score, 0.35, 0.65)), 4)
+    else:
+        universe = range(spec.min_number, spec.max_number + 1)
+        expected_freq = spec.drawn_count / max(spec.max_number - spec.min_number + 1, 1)
+        for n in universe:
+            freq_hist = sum(1 for d in recent_draws if n in d) / len(recent_draws)
+            # Equilibrio estatistico suave (nao usa atraso como previsao)
+            score = 0.50 + ((freq_hist - expected_freq) * 0.45)
+            weights[str(n)] = round(float(np.clip(score, 0.38, 0.62)), 4)
+
+        sums = [sum(d) for d in recent_draws]
+        evens = [sum(1 for x in d if x % 2 == 0) for d in recent_draws]
+        frame_set = get_frame_numbers(spec)
+        frames = [len(set(d) & frame_set) for d in recent_draws]
+        repeats = [len(set(recent_draws[i]) & set(recent_draws[i - 1])) for i in range(1, len(recent_draws))]
+
+        new_thresh["sum"] = [int(np.percentile(sums, 15)), int(np.percentile(sums, 85))]
+        new_thresh["even"] = [int(np.percentile(evens, 15)), int(np.percentile(evens, 85))]
+        if frame_set:
+            new_thresh["frame"] = [int(np.percentile(frames, 15)), int(np.percentile(frames, 85))]
+        if repeats:
+            new_thresh["repeat"] = [int(np.percentile(repeats, 15)), int(np.percentile(repeats, 85))]
+
+    new_thresh["last_draw"] = recent_draws[-1]
     cal.number_weights = weights
     cal.thresholds = new_thresh
+    cal.calibrated_at = datetime.utcnow()
     db.commit()
     return True
-
 
 def _evaluate_single_audit(db: Session, modality: str, bet_numbers: List[int], target_contest: Optional[int] = None):
     spec = MODALITIES[modality]

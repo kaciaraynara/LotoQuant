@@ -316,7 +316,7 @@ export default function App() {
     runAutoCheckAll(updated);
     setStatusAlert({
       type: "success",
-      text: `Jogo salvo! Sorteio marcado para \${sched.scheduleText}.`,
+      text: `Jogo salvo! Sorteio marcado para ${sched.scheduleText}.`,
     });
   }
 

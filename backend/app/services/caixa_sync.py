@@ -1,4 +1,4 @@
-﻿import ssl
+import ssl
 from datetime import datetime
 from typing import Optional
 import httpx
