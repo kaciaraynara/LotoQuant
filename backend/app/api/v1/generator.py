@@ -144,7 +144,6 @@ def _recalibrate_modality_weights(db: Session, modality: str) -> bool:
                 continue
             for digit in range(10):
                 freq = col_vals.count(digit) / len(col_vals)
-                # Regulariza suavemente em torno de 0.50 sem superajustar ruido
                 score = 0.50 + ((freq - 0.10) * 0.60)
                 weights[f"{col}_{digit}"] = round(float(np.clip(score, 0.35, 0.65)), 4)
     else:
@@ -152,7 +151,6 @@ def _recalibrate_modality_weights(db: Session, modality: str) -> bool:
         expected_freq = spec.drawn_count / max(spec.max_number - spec.min_number + 1, 1)
         for n in universe:
             freq_hist = sum(1 for d in recent_draws if n in d) / len(recent_draws)
-            # Equilibrio estatistico suave (nao usa atraso como previsao)
             score = 0.50 + ((freq_hist - expected_freq) * 0.45)
             weights[str(n)] = round(float(np.clip(score, 0.38, 0.62)), 4)
 

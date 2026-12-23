@@ -241,7 +241,7 @@ class VectorizedGenerator:
         clean_results = [r for r in results if r["antipopularity_pct"] >= 75.0]
         pool_final = clean_results if len(clean_results) >= quantity else results
         pool_final.sort(key=lambda x: (x["quality_score"], x["antipopularity_pct"]), reverse=True)
-        return pool_final[:quantity]
+        return self._select_diverse_portfolio(pool_final, quantity, bet_size, positional=False)
 
     def _pick_trevos(self) -> List[int]:
         rng = np.random.default_rng()
@@ -300,7 +300,45 @@ class VectorizedGenerator:
         clean_results = [r for r in results if r["antipopularity_pct"] >= 75.0]
         pool_final = clean_results if len(clean_results) >= quantity else results
         pool_final.sort(key=lambda x: (x["quality_score"], x["antipopularity_pct"]), reverse=True)
-        return pool_final[:quantity]
+        return self._select_diverse_portfolio(pool_final, quantity, cols, positional=True)
+
+    def _select_diverse_portfolio(self, pool_final: List[Dict], quantity: int, bet_size: int, positional: bool = False) -> List[Dict]:
+        if quantity <= 1 or len(pool_final) <= 1:
+            return pool_final[:quantity]
+
+        min_diff = 3 if positional else max(2, int(round(bet_size * 0.25)))
+        selected = [pool_final[0]]
+
+        for target_diff in range(min_diff, 0, -1):
+            for cand in pool_final[1:]:
+                if len(selected) >= quantity:
+                    break
+                if cand in selected:
+                    continue
+                c_nums = cand["numbers"]
+                is_diverse = True
+                for s in selected:
+                    s_nums = s["numbers"]
+                    if positional:
+                        diff = sum(1 for a, b in zip(c_nums, s_nums) if a != b)
+                    else:
+                        diff = len(set(c_nums) - set(s_nums))
+                    if diff < target_diff:
+                        is_diverse = False
+                        break
+                if is_diverse:
+                    selected.append(cand)
+            if len(selected) >= quantity:
+                break
+
+        if len(selected) < quantity:
+            for cand in pool_final:
+                if cand not in selected:
+                    selected.append(cand)
+                if len(selected) >= quantity:
+                    break
+
+        return selected[:quantity]
 
     def _summarize_metrics(self, bet: List[int]) -> Dict[str, int]:
         num_set = set(bet)
